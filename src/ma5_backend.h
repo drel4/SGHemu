@@ -39,4 +39,9 @@ Ma5Hw *ma5_openma5_open(const char *dll, const char *wav, int speakers, char *er
 /* Which renderer is driving a live handle, for diagnostics and the CLI. */
 int ma5_hw_backend(Ma5Hw *hw);
 const char *ma5_hw_backend_name(Ma5Hw *hw);
+
+/* Locate a usable OpenMA5.dll next to the executable and write its full path into
+   `path`. Returns 1 when one is present and exports the register device, 0
+   otherwise. Used so the GUI can offer audio without an explicit import. */
+int ma5_hw_find_bundled(char *path, unsigned capacity);
 #endif

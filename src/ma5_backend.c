@@ -87,6 +87,30 @@ const char *ma5_hw_backend_name(Ma5Hw *hw)
     }
 }
 
+int ma5_hw_find_bundled(char *path, unsigned capacity)
+{
+    char module[MAX_PATH], candidate[MAX_PATH];
+    HMODULE self = NULL;
+    DWORD n;
+    char *slash;
+    if (!path || capacity < 2) return 0;
+    /* Resolve against the executable's own directory, not the host CWD: a test
+       or shortcut keeps the same working directory but is started from anywhere. */
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCSTR)(const void *)&ma5_hw_find_bundled, &self))
+        return 0;
+    n = GetModuleFileNameA(self, module, sizeof(module));
+    if (!n || n >= sizeof(module)) return 0;
+    slash = strrchr(module, '\\');
+    if (!slash) return 0;
+    slash[1] = 0;
+    if (_snprintf(candidate, sizeof(candidate), "%sOpenMA5.dll", module) < 0) return 0;
+    if (classify(candidate) != MA5_BACKEND_OPENMA5) return 0;
+    if ((unsigned)_snprintf(path, capacity, "%s", candidate) < 0) return 0;
+    return 1;
+}
+
 /* Forwarding entry points. Every backend must provide each of these. */
 #define OPS(hw) ((hw) == active_handle ? active_ops : NULL)
 

@@ -13,6 +13,7 @@
 #include <math.h>
 #include <wchar.h>
 #include "machine.h"
+#include "ma5_backend.h"
 #include "firmware.h"
 #include "nvram.h"
 #include "userfs.h"
@@ -310,9 +311,11 @@ static void update_diagnostics(void)
             f->base, (unsigned long long)f->programs, (unsigned long long)f->erases, f->last_program, f->last_erase);
     }
     if (length < sizeof(text)) length += (size_t)snprintf(text + length, sizeof(text) - length,
-        "\r\nMA-3 audio: %s; timebase %u %s/sec; FIFO bytes %llu, IRQs %llu, FIFO clears %llu (partial packet dropped %llu)\r\n"
+        "\r\nMA-3 audio: %s (%s); timebase %u %s/sec; FIFO bytes %llu, IRQs %llu, FIFO clears %llu (partial packet dropped %llu)\r\n"
         "Audio error: %s\r\n",
-        app.m.ma3.hw?"experimental hardware":"silent", app.m.clock.attached?1000000000:app.audio_ticks_hz,
+        app.m.ma3.hw?"experimental hardware":"silent",
+        app.m.ma3.hw?ma5_hw_backend_name(app.m.ma3.hw):"none",
+        app.m.clock.attached?1000000000:app.audio_ticks_hz,
         app.m.clock.attached?"nanoseconds":"instruction ticks",
         (unsigned long long)app.m.ma3.fifo_bytes,(unsigned long long)app.m.ma3.irq_events,
         (unsigned long long)app.m.ma3.fifo_clears,(unsigned long long)app.m.ma3.partial_drops,
@@ -738,9 +741,11 @@ static void import_audio(void)
     OPENFILENAMEA ofn={0}; char path[1024]={0};
     app.running=0; app.state="Paused"; update_ui();
     ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=app.window;
-    ofn.lpstrFilter="Yamaha hardware DLL (M5_EmuHw.dll)\0M5_EmuHw.dll\0All files\0*.*\0";
+    ofn.lpstrFilter="MA renderer (OpenMA5.dll, M5_EmuHw.dll)\0OpenMA5.dll;M5_EmuHw.dll\0"
+                    "OpenMA5 (open source)\0OpenMA5.dll\0"
+                    "Yamaha hardware DLL\0M5_EmuHw.dll\0All files\0*.*\0";
     ofn.lpstrFile=path;ofn.nMaxFile=sizeof(path);
-    ofn.lpstrTitle="Import pinned Yamaha hardware DLL - experimental MA-3 audio";
+    ofn.lpstrTitle="Import MA renderer - OpenMA5.dll or the Yamaha hardware DLL";
     ofn.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
     if(!GetOpenFileNameA(&ofn))return;
     strcpy(app.audio_dll,path);app.audio_enabled=1;
@@ -908,7 +913,8 @@ static void command(unsigned id)
             "F5 Run, F6 Pause, F10 Step, Ctrl+R Reset.\n\n"
             "Open a firmware folder (Ctrl+O) to identify and boot a supported ROM pair.\n"
             "LCD pixels and keypad scanning are handled by the guest firmware.\n"
-            "Experimental hardware audio: import M5_EmuHw.dll from the Emulation menu.\n"
+            "Experimental hardware audio uses OpenMA5.dll beside this executable,\n"
+            "or an M5_EmuHw.dll imported from the Emulation menu.\n"
             "MA-3 translation and instruction timing are not fully calibrated.", "About SGHemu", MB_OK | MB_ICONINFORMATION);
         break;
     case ID_EXIT: SendMessageA(app.window, WM_CLOSE, 0, 0); return;
@@ -957,7 +963,7 @@ static HMENU make_menu(void)
     AppendMenuA(cell,MF_POPUP,(UINT_PTR)gsm,"GSM");AppendMenuA(emulation,MF_POPUP,(UINT_PTR)cell,"Cellular");
     AppendMenuA(emulation, MF_SEPARATOR, 0, NULL);
     AppendMenuA(emulation, MF_STRING, ID_AUDIO, "Experimental hardware &audio (reset)");
-    AppendMenuA(emulation, MF_STRING, ID_AUDIO_IMPORT, "Import Yamaha hardware DLL...");
+    AppendMenuA(emulation, MF_STRING, ID_AUDIO_IMPORT, "Import MA renderer (OpenMA5/Yamaha DLL)...");
     AppendMenuA(view, MF_STRING, ID_ZOOM1, "LCD zoom &1x"); AppendMenuA(view, MF_STRING, ID_ZOOM2, "LCD zoom &2x"); AppendMenuA(view, MF_STRING, ID_ZOOM3, "LCD zoom &3x");
     AppendMenuA(view, MF_SEPARATOR, 0, NULL); AppendMenuA(view, MF_STRING, ID_PATTERN, "LCD &test pattern"); AppendMenuA(view, MF_STRING, ID_DIAGNOSTICS, "&Diagnostics...");
     AppendMenuA(bar, MF_POPUP, (UINT_PTR)file, "&File"); AppendMenuA(bar, MF_POPUP, (UINT_PTR)emulation, "&Emulation");
@@ -1228,6 +1234,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     if(!host_high_priority(app.high_priority))app.high_priority=GetPriorityClass(GetCurrentProcess())==HIGH_PRIORITY_CLASS;
     GetPrivateProfileStringA("audio","hardware_dll","",app.audio_dll,sizeof(app.audio_dll),app.audio_settings);
     app.audio_enabled=GetPrivateProfileIntA("audio","enabled",0,app.audio_settings)!=0;
+    /* With no renderer imported, look for OpenMA5.dll beside the executable. It
+       needs no licensing step, so audio can work out of the box; an explicit
+       import always wins, and the Yamaha DLL keeps its saved path. */
+    if(!*app.audio_dll && ma5_hw_find_bundled(app.audio_dll,sizeof(app.audio_dll))) {
+        if(!GetPrivateProfileIntA("audio","bundled_checked",0,app.audio_settings))
+            app.audio_enabled=1;
+    }
     app.audio_ticks_hz=GetPrivateProfileIntA("audio","ticks_hz",2166667,app.audio_settings);
     if(app.audio_ticks_hz<48000||app.audio_ticks_hz>100000000)app.audio_ticks_hz=2166667;
     app.audio_block=GetPrivateProfileIntA("audio","block",96,app.audio_settings); /* frames per DLL step: 48, 96, 120, 160, 240 or 480 */

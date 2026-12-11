@@ -107,6 +107,8 @@ cl %CFLAGS% tools\ma3pcmprobe.c src\ma3.c src\ma5_hw.c src\ma5_openma5.c src\ma5
 if errorlevel 1 exit /b 1
 cl %CFLAGS% tests\ma3_test.c src\ma3.c src\bus.c src\file.c /Febuild\ma3_test.exe /link %LFLAGS% /MACHINE:X86 /SUBSYSTEM:CONSOLE,6.01
 cl %CFLAGS% tests\ma5_backend_test.c src\ma5_backend.c src\ma5_openma5.c src\ma5_hw.c src\ma3.c src\file.c src\bus.c /Febuild\ma5_backend_test.exe /link %LFLAGS% /MACHINE:X86 /SUBSYSTEM:CONSOLE,6.01 winmm.lib version.lib bcrypt.lib
+cl %CFLAGS% tests\ma5_bundled_test.c src\ma5_backend.c src\ma5_openma5.c src\ma5_hw.c src\ma3.c src\file.c src\bus.c /Febuild\ma5_bundled_test.exe /link %LFLAGS% /MACHINE:X86 /SUBSYSTEM:CONSOLE,6.01 winmm.lib version.lib bcrypt.lib
+build\ma5_bundled_test.exe
 build\ma5_backend_test.exe
 if errorlevel 1 exit /b 1
 build\ma3_test.exe
