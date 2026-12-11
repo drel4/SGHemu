@@ -60,7 +60,6 @@
 #define ID_BATTERY_CABLE 141
 #define ID_LCD_GHOSTING 150
 #define ID_MA_DETUNE 151
-#define ID_MA_WATER 152
 #define ID_PATTERN 120
 #define ID_ZOOM1 121
 #define ID_ZOOM2 122
@@ -81,7 +80,7 @@ typedef struct {
     char sim_storage[1100];
     DWORD nv_checkpoint;
     HWND window, buttons[SGH_MAX_KEYS], diagnostics, diagnostic_edit,status;
-    int status_height,status_running,status_clock,status_water;
+    int status_height,status_running,status_clock;
     uint64_t status_guest;
     char status_state[48];
     EmuSpeed speed;
@@ -116,8 +115,7 @@ typedef struct {
     int cell_editor_kind,cell_enabled;unsigned gsm_mode,cell_revision;char cell_network[31];
     int ghosting;
     int ma_detune;
-    int ma_water; /* Session-only: deliberately damaged sound is never a startup default. */
-    uint32_t *ghost_pixels,*ghost_target,*ghost_published,*display_pixels;unsigned display_width,display_height;
+        uint32_t *ghost_pixels,*ghost_target,*ghost_published,*display_pixels;unsigned display_width,display_height;
     int ghost_published_ready;
     uint64_t ghost_writes,ghost_commands,ghost_changed_at,ghost_first_changed_at;
     int ghost_pending;
@@ -166,7 +164,7 @@ static void status_refresh(int fresh)
         running=app.running&&app.m.loaded&&!app.m.cpu.halted;
         if(running!=app.status_running)memset(&app.speed,0,sizeof(app.speed));
         app.status_running=running;app.status_clock=app.m.clock.attached;
-        app.status_guest=app.m.clock.nanoseconds;app.status_water=app.ma_water;
+        app.status_guest=app.m.clock.nanoseconds;
         snprintf(app.status_state,sizeof(app.status_state),"%s",!app.m.loaded?"No firmware":
             app.m.cpu.halted?"Stopped (CPU)":running?"Running":
             app.state&&(strstr(app.state,"stopped")||strstr(app.state,"failed"))?"Stopped":"Paused");
@@ -174,7 +172,7 @@ static void status_refresh(int fresh)
     if(fresh)emu_speed_sample(&app.speed,(uint64_t)now.QuadPart,(uint64_t)frequency.QuadPart,
         app.status_guest,app.status_running&&app.status_clock);
     else emu_speed_stale(&app.speed,(uint64_t)now.QuadPart,(uint64_t)frequency.QuadPart);
-    snprintf(text,sizeof(text),"%s%s",app.status_state,app.status_water?" | Water":"");
+    snprintf(text,sizeof(text),"%s",app.status_state);
     if(!app.status_running)strcpy(speed,"0.0%");
     else if(!app.speed.valid||!app.status_clock)strcpy(speed,"--%");
     else snprintf(speed,sizeof(speed),"%.1f%%",app.speed.percent);
@@ -363,7 +361,6 @@ static void update_ui(void)
     CheckMenuItem(menu, ID_SIM, MF_BYCOMMAND | (app.m.sim.present ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(menu,ID_LCD_GHOSTING,MF_BYCOMMAND|(app.ghosting?MF_CHECKED:MF_UNCHECKED));
     CheckMenuItem(menu,ID_MA_DETUNE,MF_BYCOMMAND|(app.ma_detune?MF_CHECKED:MF_UNCHECKED));
-    CheckMenuItem(menu,ID_MA_WATER,MF_BYCOMMAND|(app.ma_water?MF_CHECKED:MF_UNCHECKED));
     phone_io_pause(&app.m.phone_io,!app.running);
     CheckMenuItem(menu, ID_AUDIO, MF_BYCOMMAND | (app.audio_enabled ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(menu, ID_HIGH_PRIORITY, MF_BYCOMMAND | (app.high_priority ? MF_CHECKED : MF_UNCHECKED));
@@ -637,7 +634,7 @@ static int load_model(void)
         if(!phone_io_open(&app.m.phone_io,!app.m.phone_io.mixed,NULL))app.state="CPU tone output unavailable";
         if(app.m.phone_io.mixed)ma5_hw_set_mixer(app.m.ma3.hw,phone_io_mix,&app.m.phone_io);
         ma5_hw_set_detune(app.m.ma3.hw,app.ma_detune&&strstr(app.m.name,"C100")!=NULL);
-        ma3_set_water(&app.m.ma3,app.ma_water);memset(&app.speed,0,sizeof(app.speed));
+        memset(&app.speed,0,sizeof(app.speed));
         update_led_icon();}
     return app.m.loaded && !app.m.cpu.halted;
 }
@@ -857,8 +854,6 @@ static void command(unsigned id)
         app.ma_detune=!app.ma_detune;
         ma5_hw_set_detune(app.m.ma3.hw,app.ma_detune&&strstr(app.m.name,"C100")!=NULL);
         CreateDirectoryA("state",NULL);WritePrivateProfileStringA("look_and_feel","c100_ma_detune",app.ma_detune?"1":"0",app.emulator_settings);break;
-    case ID_MA_WATER:
-        app.ma_water=!app.ma_water;ma3_set_water(&app.m.ma3,app.ma_water);break;
     case ID_SIM:
         if (app.m.sim.attached && save_storage()) {
             int running=app.running,previous=app.sim_override;
@@ -934,7 +929,6 @@ static HMENU make_menu(void)
     AppendMenuA(file, MF_STRING, ID_OPEN_FOLDER, "Open &firmware folder...\tCtrl+O");
     HMENU look=CreatePopupMenu();
     AppendMenuA(look,MF_STRING,ID_LCD_GHOSTING,"LCD ghosting");
-    AppendMenuA(look,MF_STRING,ID_MA_WATER,"Water (not accurate)");
     AppendMenuA(look,MF_STRING,ID_MA_DETUNE,"C100 MA detune (-12.5 cents)");
     AppendMenuA(file, MF_STRING, ID_OPEN_MODEL, "Open &model config (advanced)...");
     AppendMenuA(file, MF_STRING, ID_NV_LOAD, "Import NVM snapshot and reset...");

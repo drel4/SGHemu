@@ -1,7 +1,6 @@
-#include "ma5_hw.h"
+#include "ma5_backend.h"
 #include "adpcm.h"
 #include "ma_detune.h"
-#include "ma_water.h"
 #include "file.h"
 #include <windows.h>
 #include <mmsystem.h>
@@ -38,7 +37,6 @@ struct Ma5Hw {
     Ma5PcmMixer mixer;void *mixer_context;
     const uint8_t *packet;unsigned packet_size;
     MaDetune detune;
-    MaWater water;
 };
 static volatile LONG occupied;
 static int native_u32(uintptr_t address,uint32_t *value)
@@ -210,7 +208,6 @@ static int generate(Ma5Hw *h,unsigned frames)
     if(!synthesize(h,left+1,right+1,frames))return 0;
     if(left[0]!=12345||left[frames+1]!=12345||right[0]!=12345||right[frames+1]!=12345)return 0;
     count=ma_detune_pcm(&h->detune,left+1,right+1,frames,out_left,out_right,512);if(!count)return 0;
-    ma_water_pcm(&h->water,out_left,out_right,count);
     if(h->mixer)h->mixer(h->mixer_context,out_left,out_right,count);
     /* Detuned blocks can straddle a 480-frame output slot. Never discard a
        partial block or reset interpolation history at short DLL boundaries. */
@@ -300,7 +297,6 @@ static unsigned __stdcall worker(void *arg)
             for(i=0;i<h->packet_size;++i)h->write_data(h->packet[i]);break;
         case 17:h->generate(NULL,NULL,0);break;
         case 18:ma_detune_set(&h->detune,h->arg!=0);break;
-        case 19:ma_water_set(&h->water,h->arg!=0);break;
         case 13: {
             unsigned address=h->arg&0xfffff,bytes=(h->arg&0x100000)?3:address>=128?2:1;
             h->write_status(3);
@@ -343,7 +339,7 @@ static unsigned command(Ma5Hw *h,int op,unsigned arg)
         else h->profile.other_ticks+=(uint64_t)(after.QuadPart-before.QuadPart);}
     return h->result;
 }
-Ma5Hw *ma5_hw_open(const char *dll,const char *wav,int speakers,char *error,unsigned error_size)
+Ma5Hw *ma5_legacy_open(const char *dll,const char *wav,int speakers,char *error,unsigned error_size)
 {
     Ma5Hw *h=NULL;uintptr_t thread;DWORD n;
     snprintf(error,error_size,"Cannot allocate or initialize hardware audio worker");
@@ -361,35 +357,34 @@ failed:
     if(h){if(h->request)CloseHandle(h->request);if(h->done)CloseHandle(h->done);if(h->ready)CloseHandle(h->ready);free(h);}
     InterlockedExchange(&occupied,0);return NULL;
 }
-unsigned ma5_hw_read(Ma5Hw *h,int data){return command(h,data?1:0,0);}
-void ma5_hw_write(Ma5Hw *h,int data,unsigned value){(void)command(h,data?3:2,value);}
-void ma5_hw_fifo(Ma5Hw *h,unsigned selector,const uint8_t *bytes,unsigned length)
+unsigned ma5_legacy_read(Ma5Hw *h,int data){return command(h,data?1:0,0);}
+void ma5_legacy_write(Ma5Hw *h,int data,unsigned value){(void)command(h,data?3:2,value);}
+void ma5_legacy_fifo(Ma5Hw *h,unsigned selector,const uint8_t *bytes,unsigned length)
 {
     if(!h||!bytes||!length)return;
     /* Synchronous single-sender command: bytes stays alive through completion. */
     h->packet=bytes;h->packet_size=length;(void)command(h,16,selector);
     h->packet=NULL;h->packet_size=0;
 }
-int ma5_hw_generate(Ma5Hw *h,unsigned frames){return (int)command(h,4,frames);}
-void ma5_hw_set_mixer(Ma5Hw *h,Ma5PcmMixer mixer,void *context)
+int ma5_legacy_generate(Ma5Hw *h,unsigned frames){return (int)command(h,4,frames);}
+void ma5_legacy_set_mixer(Ma5Hw *h,Ma5PcmMixer mixer,void *context)
 {if(h){h->mixer=mixer;h->mixer_context=context;}}
-void ma5_hw_pump(Ma5Hw *h){(void)command(h,17,0);}
-void ma5_hw_set_detune(Ma5Hw *h,int enabled){(void)command(h,18,(unsigned)(enabled!=0));}
-void ma5_hw_set_water(Ma5Hw *h,int enabled){(void)command(h,19,(unsigned)(enabled!=0));}
-void ma5_hw_pause(Ma5Hw *h,int paused){(void)command(h,7,(unsigned)(paused!=0));}
-void ma5_hw_reset(Ma5Hw *h){(void)command(h,6,0);}
-void ma5_hw_parameter(Ma5Hw *h,unsigned address,unsigned value){(void)command(h,9,(address<<8)|(value&255));}
-unsigned ma5_hw_memory(Ma5Hw *h,unsigned address,int full_ram){return command(h,13,address|(full_ram?0x100000:0));}
-unsigned ma5_hw_pcm_cursor(Ma5Hw *h,unsigned voice){return command(h,14,voice);}
-void ma5_hw_ram_changed(Ma5Hw *h,unsigned address,unsigned length){(void)command(h,15,(length<<16)|(address&0xffff));}
-void ma5_hw_register(Ma5Hw *h,unsigned reg,unsigned value,unsigned bank){(void)command(h,10,(bank<<16)|(reg<<8)|(value&255));}
+void ma5_legacy_pump(Ma5Hw *h){(void)command(h,17,0);}
+void ma5_legacy_set_detune(Ma5Hw *h,int enabled){(void)command(h,18,(unsigned)(enabled!=0));}
+void ma5_legacy_pause(Ma5Hw *h,int paused){(void)command(h,7,(unsigned)(paused!=0));}
+void ma5_legacy_reset(Ma5Hw *h){(void)command(h,6,0);}
+void ma5_legacy_parameter(Ma5Hw *h,unsigned address,unsigned value){(void)command(h,9,(address<<8)|(value&255));}
+unsigned ma5_legacy_memory(Ma5Hw *h,unsigned address,int full_ram){return command(h,13,address|(full_ram?0x100000:0));}
+unsigned ma5_legacy_pcm_cursor(Ma5Hw *h,unsigned voice){return command(h,14,voice);}
+void ma5_legacy_ram_changed(Ma5Hw *h,unsigned address,unsigned length){(void)command(h,15,(length<<16)|(address&0xffff));}
+void ma5_legacy_register(Ma5Hw *h,unsigned reg,unsigned value,unsigned bank){(void)command(h,10,(bank<<16)|(reg<<8)|(value&255));}
 /* Called once per emulated instruction: a plain read first, the interlocked exchange only when set. */
-unsigned ma5_hw_led_token(Ma5Hw *h){return h?(unsigned)h->led_token:0;}
-int ma5_hw_irq(Ma5Hw *h){return h&&h->irq?(int)InterlockedExchange(&h->irq,0):0;}
-int ma5_hw_stress(Ma5Hw *h){return (int)command(h,8,0);}
-Ma5HwStats ma5_hw_stats(Ma5Hw *h){Ma5HwStats result={0};if(h){result=h->stats;result.callbacks=(uint64_t)(unsigned)InterlockedCompareExchange(&h->callbacks,0,0);}return result;}
-void ma5_hw_diagnostics(Ma5Hw *h){(void)command(h,12,0);}
-void ma5_hw_close(Ma5Hw *h)
+unsigned ma5_legacy_led_token(Ma5Hw *h){return h?(unsigned)h->led_token:0;}
+int ma5_legacy_irq(Ma5Hw *h){return h&&h->irq?(int)InterlockedExchange(&h->irq,0):0;}
+int ma5_legacy_stress(Ma5Hw *h){return (int)command(h,8,0);}
+Ma5HwStats ma5_legacy_stats(Ma5Hw *h){Ma5HwStats result={0};if(h){result=h->stats;result.callbacks=(uint64_t)(unsigned)InterlockedCompareExchange(&h->callbacks,0,0);}return result;}
+void ma5_legacy_diagnostics(Ma5Hw *h){(void)command(h,12,0);}
+void ma5_legacy_close(Ma5Hw *h)
 {
     if(!h)return;
     /* Even a failed generate must still deliver teardown to the worker. */
@@ -398,5 +393,21 @@ void ma5_hw_close(Ma5Hw *h)
 }
 
 /* Caller holds the emulator mutex, as for synchronous commands. */
-void ma5_hw_profile_enable(Ma5Hw *h,int enabled){if(h){h->profiling=!!enabled;memset(&h->profile,0,sizeof(h->profile));}}
-Ma5HwProfile ma5_hw_profile(Ma5Hw *h){Ma5HwProfile p={0};return h?h->profile:p;}
+void ma5_legacy_profile_enable(Ma5Hw *h,int enabled){if(h){h->profiling=!!enabled;memset(&h->profile,0,sizeof(h->profile));}}
+Ma5HwProfile ma5_legacy_profile(Ma5Hw *h){Ma5HwProfile p={0};return h?h->profile:p;}
+
+/* Renderer table for the proprietary Yamaha hardware DLL. */
+const Ma5BackendOps *ma5_legacy_ops(void)
+{
+    static const Ma5BackendOps ops = {
+        "Yamaha M5_EmuHw",
+        ma5_legacy_close, ma5_legacy_read, ma5_legacy_write, ma5_legacy_fifo,
+        ma5_legacy_generate, ma5_legacy_set_mixer, ma5_legacy_pump,
+        ma5_legacy_set_detune, ma5_legacy_pause, ma5_legacy_reset,
+        ma5_legacy_parameter, ma5_legacy_memory, ma5_legacy_pcm_cursor,
+        ma5_legacy_ram_changed, ma5_legacy_register, ma5_legacy_led_token,
+        ma5_legacy_irq, ma5_legacy_stress, ma5_legacy_stats,
+        ma5_legacy_diagnostics, ma5_legacy_profile_enable, ma5_legacy_profile
+    };
+    return &ops;
+}

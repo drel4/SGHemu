@@ -740,7 +740,6 @@ unsigned machine_run(Machine *m,unsigned count,int continuation)
         if(m->battery.complete_port)ns_due=earlier(ns_due,m->battery.complete_due);
         if(m->phone_io.output&&!m->phone_io.mixed)ns_due=earlier(ns_due,m->phone_io.last_ns+1000000u);
         if(m->ma3.hw){uint64_t due=m->ma3.next_sample;
-            if(m->ma3.water)due=earlier(due,m->ma3.water_next);
             if(m->clock.attached)ns_due=earlier(ns_due,due);else cycle_due=earlier(cycle_due,due);
         }
         if(m->intc.attached&&m->intc.period&&(m->intc.enabled&m->intc.periodic_bit)){

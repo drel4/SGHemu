@@ -63,10 +63,6 @@ int main(void)
      app.running=0;status_refresh(1);SendMessageA(app.status,SB_GETTEXTA,0,(LPARAM)state);CHECK(!strcmp(state,"Paused"));
      app.running=1;status_refresh(1);SendMessageA(app.status,SB_GETTEXTA,0,(LPARAM)state);CHECK(!strcmp(state,"Running"));
      app.m.cpu.halted=1;status_refresh(1);SendMessageA(app.status,SB_GETTEXTA,0,(LPARAM)state);CHECK(!strcmp(state,"Stopped (CPU)"));
-     command(ID_MA_WATER);CHECK(app.ma_water&&app.m.ma3.water);
-     CHECK(GetMenuState(GetMenu(app.window),ID_MA_WATER,MF_BYCOMMAND)&MF_CHECKED);
-     SendMessageA(app.status,SB_GETTEXTA,0,(LPARAM)state);CHECK(strstr(state,"Water")!=NULL);
-     command(ID_MA_WATER);CHECK(!app.ma_water&&!app.m.ma3.water);
      app.m.loaded=0;status_refresh(1);SendMessageA(app.status,SB_GETTEXTA,0,(LPARAM)state);CHECK(!strcmp(state,"No firmware"));
      DestroyMenu(GetMenu(app.window));SetMenu(app.window,NULL);DestroyWindow(app.window);app.status=app.window=NULL;}
     printf("GUI profiling/logging/status lifecycle: %u checks, %u failures.\n",checks,failures);return failures?1:0;
